@@ -791,3 +791,146 @@ Prioritize privacy, security, reproducibility, beginner-friendly installation, c
 
 **Most importantly, do not modify my personal FriendsGram project or its backups.**
 
+
+
+---
+
+# Practical guides
+
+The following guides describe the toolkit currently published in this repository. The preceding text is the supplied project specification. See the release status below for completed work and outstanding tests.
+
+## Installation guide
+
+Start with Ubuntu 24.04 LTS x86-64, 4 virtual CPU cores, 8 GB RAM and at least 50 GB of storage. Image preparation also requires temporary disk space. In the provider console, permit SSH from your address and TCP 10443 from networks that should connect. The examples use the documentation address 203.0.113.10. Substitute your VPS address.
+
+## Windows PowerShell
+
+Generate an SSH key with `ssh-keygen -t ed25519` if the provider allows you to upload the public half. Select that public key when provisioning. Keep the private half locally. If the provider supplied a key and Windows reports overly broad permissions, limit access to your own account before retrying.
+
+```powershell
+$server = 'ubuntu@203.0.113.10'
+$key = "$env:USERPROFILE/.ssh/id_ed25519"
+scp -i $key -r .\server "${server}:~/friendsgram-kit"
+ssh -i $key $server
+```
+
+Verify the host fingerprint against the provider before accepting the SSH prompt. A successful connection opens the Ubuntu shell. Permission denied usually means the username, key, or provider authorization is wrong. Use the provider console to confirm those details.
+
+## Ubuntu SSH shell
+
+Run on a clean host. Place the toolkit at its expected location.
+
+```bash
+cd ~/friendsgram-kit
+sudo bash vps/install.sh online
+cd /opt/friendsgram
+sudo bash vps/runtime.sh status
+sudo bash vps/runtime.sh add-user alice
+```
+
+The installer sets up Docker Engine and Compose. The image script builds and saves the seven amd64 images from the specified source and image tags. Initialization creates fresh random service credentials and a local RSA identity. Save the administrator-issued password from the add-user command privately. The status command should show running healthy services and a completed MinIO initializer. These are expected results, not a transcript of a tested public deployment. Stop on any failed build, invalid Compose file, or unhealthy dependency and see [Troubleshooting](TROUBLESHOOTING.md).
+
+Export the public PEM with `sudo bash vps/runtime.sh export-public-key /tmp/owngram-public.pem`, then display it with `cat /tmp/owngram-public.pem`. Save the PEM block to a local file, and compare the app fingerprint with the value printed by initialization. Keep the RSA private key on the server.
+
+Generate a shared key independently with `openssl rand -base64 32` on a trusted system. Distribute it privately to intended participants. Never paste it into a server configuration or repository.
+
+From Windows, check the external route with `Test-NetConnection 203.0.113.10 -Port 10443`. Expect `TcpTestSucceeded : True`. In the app enter the address and optional port, import the server public key, verify the fingerprint, and enter your credentials and shared key. Test with two accounts in private and group chats. Send text, a photo, voice, an attachment and a multi-frame GIF. Verify that an incorrect content key fails to decrypt protected data.
+
+## Android builds
+
+Run the dependency bootstrap under Linux from the repository root with `python3 android/bootstrap-dependencies.py`. This fetches pinned upstream dependencies. Use JDK 21, Android SDK 36 and NDK 27.2.12479018. Set `ANDROID_HOME`, enter `android/`, and run `gradle :TMessagesProj_App:assembleAfatDebug` with Gradle 8.13. The debug APK should appear under `TMessagesProj_App/build/outputs/apk/afat/debug/`.
+
+For release signing, generate a private signing keystore **outside the checkout** with `keytool -genkeypair -keystore ~/friendsgram-release.p12 -storetype PKCS12 -alias friendsgram -keyalg RSA -keysize 3072 -validity 10000`. Configure `FG_RELEASE_KEYSTORE`, `FG_RELEASE_KEY_ALIAS`, `FG_RELEASE_STORE_PASSWORD` and `FG_RELEASE_KEY_PASSWORD` in a private build environment. Reuse that key for future releases. Run the intended release variant and verify it with Android SDK `apksigner verify --print-certs path/to/app.apk`. Release build and redistribution checks are required before publishing APKs. This checkout uses a separate public package prefix.
+
+## Offline deployment
+
+Prepare on an internet-connected Ubuntu 24.04 amd64 machine with Docker installed and ample disk space. From the server folder run `sudo bash vps/docker-install.sh stage "$PWD/offline/debs"` and `sudo bash vps/build-images.sh "$PWD/offline/vps"`. Keep the checksum sidecars with the Docker packages and the seven-image archive.
+
+To make a fresh portable initialization package, package a clean copy of the public server source plus only the staged `offline/debs` and `offline/vps` directories. Exclude `.env`, `private/`, Docker volumes, runtime logs, production exports and database dumps. Generate an outer checksum alongside the archive with `sha256sum friendsgram-init.tar.gz > friendsgram-init.tar.gz.sha256`. Do not include unreviewed Docker binaries or publish exported images before reviewing the corresponding-source obligations.
+
+On a matching target, verify the outer checksum with `sha256sum -c friendsgram-init.tar.gz.sha256` and check free space with `df -h`. Extract the archive into a new empty directory. From that directory run `sudo bash vps/install.sh offline`. The installer copies the toolkit to `/opt/friendsgram`, checks the staged package and image checksums, installs Docker, imports the seven images, generates a fresh server identity, and starts the services. Stop if integrity verification fails. The offline preparation host must itself have Docker installed to build the seven images.
+
+For a private migration, transfer `private/server_pkcs1.key` separately over an authenticated SSH connection using restrictive permissions. Install it before running initialization at the new host. This preserves the RSA identity only. Account, database and media migration require coordinated backups and restoration. Keep the original deployment and backups until the replacement has been independently verified.
+
+
+Use `sudo bash vps/pack-offline.sh /var/tmp/friendsgram-init.tar.gz` to build the fresh archive from the staged inputs. The packer checks the input checksums and available space, writes an archive to a temporary path, and creates an outer checksum after verification. Download the archive and checksum with SCP. Verify the downloaded checksum before removing the two staging files.
+
+To prepare the pinned Linux amd64 MinIO release binaries, run `bash vps/download-minio.sh /tmp/owngram-minio`. The script verifies SHA-256 digests published on the upstream GitHub release assets. Use `sudo env FG_MINIO_BINARIES=/path/to/verified-binaries bash vps/build-images.sh`. The build aborts on a mismatch.
+
+To export an existing RSA identity by itself, run `sudo bash vps/runtime.sh backup-private-key /var/tmp/friendsgram-private.key`. Record the printed checksum, transfer privately, and compare the received digest. This creates an administrator-only file. Keep it out of the public archive. Remove the temporary copy only after verifying receipt.
+
+## Server management
+
+Run commands from `/opt/friendsgram` in the Ubuntu shell. Use `sudo bash vps/runtime.sh add-user alice` to issue credentials. This toolkit exposes add-user. Account listing, revocation and password reset are not implemented as public manager commands.
+
+Use `sudo bash vps/runtime.sh status` for health, `sudo bash vps/runtime.sh logs teamgram` for recent gateway/application service output and `sudo bash vps/runtime.sh stop` followed by `sudo bash vps/runtime.sh start` to restart. Use `df -h`, `free -h`, `uptime` and `sudo docker system df` for system metrics. Log rotation and Kafka retention are set in the VPS Compose override.
+
+Preview actions with `sudo python3 vps/storage.py report`, `sudo python3 vps/storage.py cleanup`, `sudo python3 vps/storage.py prune-media --days 30`, and `sudo python3 vps/storage.py reset-history`. Back up first. Adding `--apply` requests confirmation before destructive operations. The history reset targets chat data and preserves accounts, authentication, key files and instance configuration. Read the preview before approving. Use `sudo python3 vps/storage.py resume` to finish interrupted maintenance. Do not remove maintenance journals by hand.
+
+Only tracked protected document objects are eligible for the managed object removal queue. Ordinary GIFs, profile pictures and unmanaged objects can remain after history deletion. Backups, local device caches and recipients' copies are outside the scope of server deletion.
+
+To inspect stored data, use a disposable deployment and uniquely identifiable test strings and files. Verify the database stores the `FG1:` or `FGM1:` envelope, that original attachment names and captions are absent, and that protected objects cannot be opened as their original file types. Separately verify that GIF and profile images are readable as documented. An envelope prefix alone cannot prove correct encryption.
+
+
+After sending a disposable test message containing the marker `FG_TEST_ONLY_012345`, run the following read-only query from the toolkit folder. It reports counts and leaves database contents out of the console.
+
+```bash
+sudo docker compose --env-file .env -f compose.yaml -f compose.vps.yaml exec -T mysql sh -ec '
+  MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --batch --raw -uroot teamgram -e "$1"
+' fg "SELECT COUNT(*) AS rows_with_envelopes FROM messages WHERE LOCATE('FG1:',message_data)>0 OR LOCATE('FGM1:',message_data)>0; SELECT COUNT(*) AS rows_with_clear_marker FROM messages WHERE LOCATE('FG_TEST_ONLY_012345',message_data)>0;"
+```
+
+Expect the envelope count to increase after new protected sends and the clear-marker count to remain zero. Check the send itself succeeded before interpreting a zero. This query exercises the expected message table and cannot establish correctness for every storage location.
+
+## Troubleshooting
+
+- **SSH permission denied.** Verify the account and public key in the VPS console. On Windows, inspect private key permissions with `icacls $key`. Give only your account access before retrying. A changed host key requires verifying the new fingerprint with the provider.
+- **Go proxy 403.** Retry from an online build host using `sudo env FG_GOPROXY='https://proxy.golang.org|direct' bash vps/build-images.sh`. A pipe permits falling back after any proxy error. Verify that the selected source mirrors are reachable and that checksums succeed.
+- **Registry or build access fails.** Prepare the offline bundle on a reachable network. Resolve all seven image tags and verify checksums. An incomplete bundle cannot initialize an offline host.
+- **Unhealthy services.** Run `sudo bash vps/runtime.sh status` and `sudo bash vps/runtime.sh logs mysql`, replacing the last name as needed. Keep existing volumes while investigating. Resolve permission, schema or credential failures before starting Teamgram.
+- **App sign-in times out.** Verify the gateway port from an external network, the listener with `sudo ss -ltn`, then the RSA fingerprint. If a first attempt failed, correct the address and reimport the key. Use a separate Android profile for another server after first successful sign-in.
+- **No background notification.** Open the app and check the gateway directly. External push and external GIF search can be unavailable while foreground messaging and locally stored GIF uploads still work.
+
+## Security model
+
+The app uses a single randomly generated 256-bit deployment key shared by all participating users. Google Tink authenticates encrypted text and uses AES-GCM-HKDF Streaming AEAD for supported attachments. Attachment bindings protect the association with their encrypted metadata. Android Keystore protects the stored key. MTProto separately protects transport to the chosen RSA-pinned gateway.
+
+Anyone with the shared key can decrypt protected traffic they obtain and generate valid ciphertext. There is no content-level forward secrecy or cryptographic isolation between participants. A shared-key compromise can expose old captured content. Changing the key requires redistributing it securely and retaining the old key only if you intend to read previous history.
+
+The server sees accounts, chat membership, routing, timing, sizes and activity. It can read ordinary profile photos and GIF animation bytes. Protected files, thumbnails, filenames and captions are encrypted, including GIF captions. Endpoint and user devices can retain decrypted caches. Server deletion cannot recall old backups, downloads, cached media or copies held by recipients.
+
+Initial preparation needs source hosts, package repositories and image registries. Normal foreground messaging and local cryptography require a route to the deployed gateway. Push and external GIF discovery can depend on external networks. This project has not undergone an independent security audit.
+## Audit status
+
+The [preliminary encryption review](ENCRYPTION_AUDIT.md) identifies the key handling and outbound request guard. The comprehensive malicious-server audit and live tests remain outstanding.
+
+## Release and test status
+
+This is a local source candidate. Review its dependencies and finish the live checks before publishing.
+
+## Completed
+
+- Fresh Git repository with zero commits and no configured remotes. No personal build artifacts, archives or runtime data were copied.
+- Targeted byte and path scans for known deployment identifiers, old RSA public material, private-key headers, common token formats and prohibited artifact types.
+- Pinned Teamgram source preparation and SQL patch against the local pinned checkout.
+- Nine storage tests, including dry run, history scope, successful deletion, a matching missing-object diagnostic, a genuine-error diagnostic and continuation after interruption. MinIO replies were simulated.
+- A disposable 2048-bit key checked in the Android Java RSA parser and gateway fingerprint generator. Both public PEM formats and malformed inputs were exercised. The gateway test used an adapter for the OpenSSL process because the host could not launch POSIX tooling.
+
+## Pending before distribution
+
+- Review licenses and corresponding-source obligations for the exact dependency set and all proposed binary distributions.
+- Build the public Android variant with clean dependencies and a separate signing key. Check the resulting manifest and native binaries for embedded endpoints and keys.
+- Build and start the seven images and restore the offline package on a disposable Ubuntu 24.04 amd64 VPS. Docker Engine and the shell environment were unavailable here.
+- Verify real device sign-in, wrong RSA rejection, private and group messaging, audio, GIF and profile media, protected database and object contents, and operation with international network access disabled.
+- Test MinIO maintenance and recovery against the actual pinned service. Run an independent secret scanner on the final staged repository and any binary artifacts.
+
+The targeted scan is not a security audit. This folder contains no public APK or prebuilt operating-system and server packages.
+
+## Toolkit review
+
+- Bash syntax passed on Ubuntu 24.04.4 WSL. Pinned source preparation passed with CRLF in root and nested shell scripts.
+- Nine storage unit tests passed, including simulated missing-object and failure cases.
+- Offline archive creation, verification and extraction passed using dummy inputs. Real image loading and restoration remain untested.
+- Clean VPS installation and live MinIO tests remain untested. The local Docker engine was unavailable.
+- Pinned MinIO checksums match GitHub release asset metadata. Actual binary downloads remain untested.
+- The public Android tree now has ignored dependency checkouts and build outputs from APK preparation. A clean export and renewed security review are required before publishing.
