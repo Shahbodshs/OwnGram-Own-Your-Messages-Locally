@@ -1,5 +1,7 @@
 # OwnGram — Public Open-Source GitHub Release
 
+> **Current availability** — The Android source is in `android/`, the VPS toolkit is in `server/`, and the signed ARM64 APK is available in [the OwnGram 13.2.2 prerelease](https://github.com/Shahbodshs/OwnGram-Own-Your-Messages-Locally/releases/tag/v13.2.2-owngram). Physical-device and live VPS testing remain pending. The encryption implementation has not undergone an independent security audit.
+
 **OwnGram — Your server. Your conversations. Your control.**
 
 
