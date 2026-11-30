@@ -195,4 +195,6 @@ Stopping makes the service unavailable until it is started again. For backups, m
 
 ## 15. Android source builds
 
-Developers can follow the Android build instructions in the repository's [Android source README](android/README.md). The public release uses a separate application ID and signing key. Future APK updates need the same release signing identity. Keep that key and its passwords private.
+From the repository root on a supported development machine, run `python3 android/bootstrap-dependencies.py` to prepare pinned dependencies. Use JDK 21, Android SDK 36, NDK 27.2.12479018 and Gradle 8.13. Set `ANDROID_HOME`, then enter the `android` folder and run `gradle :TMessagesProj_App:assembleAfatDebug`. The debug APK is generated under `TMessagesProj_App/build/outputs/apk/afat/debug/`.
+
+For a release, create a separate signing keystore outside the checkout using `keytool -genkeypair -keystore ~/owngram-release.p12 -storetype PKCS12 -alias owngram -keyalg RSA -keysize 3072 -validity 10000`. Configure `FG_RELEASE_KEYSTORE`, `FG_RELEASE_KEY_ALIAS`, `FG_RELEASE_STORE_PASSWORD` and `FG_RELEASE_KEY_PASSWORD` in your private build environment. Future APK updates need the same release signing identity. Keep that key and its passwords private. Review the exact build configuration and licensing obligations before distributing a build.
