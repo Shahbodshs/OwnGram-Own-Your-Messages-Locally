@@ -2,9 +2,6 @@
 
 **OwnGram — Your server. Your conversations. Your control.**
 
-I want to prepare my existing modified Telegram Android application and Teamgram backend for public release on GitHub under the new name **OwnGram**.
-
-The existing project was developed for my personal use under the name FriendsGram. The public version must be completely independent, sanitized, configurable and accompanied by comprehensive deployment documentation.
 
 ## 1. Preserve my personal project
 
