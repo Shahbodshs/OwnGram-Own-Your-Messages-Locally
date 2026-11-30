@@ -1,0 +1,78 @@
+x-vps-logs: &vps-logs
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+    compress: "true"
+
+services:
+  teamgram:
+    image: friendsgram/teamgram:8adf26b-vps1
+    entrypoint: ["/bin/bash", "/opt/friendsgram-entrypoint.sh"]
+    init: true
+    stop_grace_period: 40s
+    environment:
+      FG_MYSQL_PASSWORD: "${FG_MYSQL_PASSWORD:?Run vps/runtime.sh init first}"
+      FG_MINIO_PASSWORD: "${FG_MINIO_PASSWORD:?Run vps/runtime.sh init first}"
+      GOGC: "75"
+    volumes:
+      - /opt/friendsgram/private/gnetway.yaml:/app/etc2/gnetway.yaml:ro
+      - /opt/friendsgram/private/maintenance:/opt/friendsgram-maintenance:ro
+      - /opt/friendsgram/vps/entrypoint.sh:/opt/friendsgram-entrypoint.sh:ro
+    tmpfs: ["/tmp:size=128m"]
+    mem_limit: 1536m
+    cpus: 2.5
+    logging: *vps-logs
+  mysql:
+    environment:
+      MYSQL_PASSWORD: "${FG_MYSQL_PASSWORD:?Run vps/runtime.sh init first}"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-authentication-plugin=mysql_native_password", "--innodb-buffer-pool-size=512M", "--max-connections=160", "--binlog-expire-logs-seconds=259200", "--max-binlog-size=64M"]
+    mem_limit: 1024m
+    cpus: 1.5
+    logging: *vps-logs
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "768mb", "--maxmemory-policy", "noeviction", "--auto-aof-rewrite-min-size", "64mb"]
+    mem_limit: 1664m
+    cpus: 1.0
+    logging: *vps-logs
+  etcd:
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *vps-logs
+  kafka:
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      KAFKA_LOG_RETENTION_MS: 259200000
+      KAFKA_LOG_RETENTION_BYTES: 268435456
+      KAFKA_LOG_SEGMENT_BYTES: 33554432
+      KAFKA_LOG_ROLL_MS: 3600000
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
+      KAFKA_NUM_PARTITIONS: 1
+      KAFKA_NUM_NETWORK_THREADS: 2
+      KAFKA_NUM_IO_THREADS: 4
+    mem_limit: 1024m
+    cpus: 1.5
+    logging: *vps-logs
+  minio:
+    environment:
+      MINIO_ROOT_PASSWORD: "${FG_MINIO_PASSWORD:?Run vps/runtime.sh init first}"
+      GOGC: "75"
+    mem_limit: 640m
+    cpus: 1.5
+    logging: *vps-logs
+  minio-init:
+    environment:
+      FG_MINIO_PASSWORD: "${FG_MINIO_PASSWORD:?Run vps/runtime.sh init first}"
+    command:
+      - |
+        n=0
+        until mc alias set local http://minio:9000 minio "$$FG_MINIO_PASSWORD" >/dev/null && mc ready local; do
+          n=$$((n+1))
+          [ "$$n" -lt 40 ] || exit 1
+          sleep 3
+        done
+        for bucket in documents encryptedfiles photos videos; do
+          mc mb --ignore-existing "local/$$bucket"
+        done
+    mem_limit: 128m
+    logging: *vps-logs
