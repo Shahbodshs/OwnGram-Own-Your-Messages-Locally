@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FriendsGramLauncherName" translatable="false">OwnGram</string>
+    <string name="FriendsGramEncryptionKey">Encryption Key</string>
+    <string name="FriendsGramSetKey">Enter the Base64 key shared with you. The app stores it on this device.</string>
+    <string name="FriendsGramReplaceKey">Replacing this key makes messages encrypted with the previous key unreadable until you restore it.</string>
+    <string name="FriendsGramReplace">Replace key</string>
+    <string name="FriendsGramKeyUnavailable">The Encryption Key could not be saved securely on this device.</string>
+    <string name="FriendsGramSendBlocked">Message not sent. Check the Encryption Key in Settings. This attachment or action may be unsupported.</string>
+    <string name="FriendsGramLegacyAttachment">Legacy unencrypted attachment</string>
+</resources>
